@@ -43,6 +43,7 @@
   const elements = {};
   let storageWarningShown = false;
   let successTimer = null;
+  let pendingRequest = null;
 
   const round2 = (value) => Math.round(value * 100) / 100;
   const getCategories = (type) => (type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES);
@@ -71,7 +72,36 @@
     alert("Не удалось обратиться к localStorage. Данные не будут сохранены после перезагрузки.");
   }
 
-  // ---------- Работа с данными ----------
+  // ---------- Работа с данными: API + локальный кэш ----------
+  // При запуске через Node.js (http://localhost:3000) данные хранятся в SQLite.
+  // При открытии файла напрямую (file://) используется localStorage как офлайн-кэш.
+  function apiAvailable() {
+    return window.location.protocol === "http:" || window.location.protocol === "https:";
+  }
+
+  function cacheTransactions(transactions) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+    } catch (error) {
+      warnStorageUnavailable();
+    }
+  }
+
+  function normalizeTransaction(item) {
+    const amount = Math.round(Number(item.amount) * 100) / 100;
+    if (item.type !== "income" && item.type !== "expense") return null;
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+
+    return {
+      id: Number(item.id),
+      type: item.type,
+      category: String(item.category || ""),
+      amount,
+      date: String(item.date || ""),
+      note: String(item.note || "")
+    };
+  }
+
   function loadTransactions() {
     let raw;
     try {
@@ -85,22 +115,47 @@
 
     try {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map(normalizeTransaction).filter(Boolean);
     } catch (error) {
       // Поврежденные данные не должны ломать приложение
       return [];
     }
   }
 
-  function saveTransactions(transactions) {
+  async function apiRequest(url, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: options.body ? { "Content-Type": "application/json" } : {}
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    return data;
+  }
+
+  // Загружаем операции из SQLite и обновляем локальный кэш/экран
+  async function syncFromApi() {
+    if (!apiAvailable()) return;
+
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+      const data = await apiRequest("/api/transactions");
+      const transactions = data.transactions.map(normalizeTransaction).filter(Boolean);
+      cacheTransactions(transactions);
+      renderAll(transactions);
     } catch (error) {
-      warnStorageUnavailable();
+      console.warn("Не удалось загрузить данные с сервера:", error.message);
     }
   }
 
-  function addTransaction(data) {
+  function scheduleSync() {
+    if (pendingRequest) clearTimeout(pendingRequest);
+    pendingRequest = setTimeout(() => {
+      pendingRequest = null;
+      syncFromApi();
+    }, 80);
+  }
+
+  async function addTransaction(data) {
     const transactions = loadTransactions();
 
     let id = Date.now();
@@ -109,26 +164,54 @@
       id += 1;
     }
 
-    transactions.unshift({
-      id,
-      type: data.type,
-      category: data.category,
-      amount: data.amount,
-      date: data.date,
-      note: data.note
-    });
+    const transaction = normalizeTransaction({ ...data, id });
 
-    saveTransactions(transactions);
+    if (apiAvailable()) {
+      try {
+        const result = await apiRequest("/api/transactions", {
+          method: "POST",
+          body: JSON.stringify(transaction)
+        });
+        cacheTransactions([normalizeTransaction(result.transaction), ...transactions].filter(Boolean));
+        scheduleSync();
+        return;
+      } catch (error) {
+        console.warn("Не удалось сохранить на сервере:", error.message);
+      }
+    }
+
+    // Офлайн-режим: сохраняем в локальный кэш
+    cacheTransactions([transaction, ...transactions].filter(Boolean));
     renderAll();
   }
 
-  function deleteTransaction(id) {
+  async function deleteTransaction(id) {
+    if (apiAvailable()) {
+      try {
+        await apiRequest(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" });
+        scheduleSync();
+        return;
+      } catch (error) {
+        console.warn("Не удалось удалить на сервере:", error.message);
+      }
+    }
+
     const transactions = loadTransactions().filter((item) => item.id !== id);
-    saveTransactions(transactions);
+    cacheTransactions(transactions);
     renderAll();
   }
 
-  function clearAllTransactions() {
+  async function clearAllTransactions() {
+    if (apiAvailable()) {
+      try {
+        await apiRequest("/api/transactions", { method: "DELETE" });
+        scheduleSync();
+        return;
+      } catch (error) {
+        console.warn("Не удалось очистить данные на сервере:", error.message);
+      }
+    }
+
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (error) {
@@ -198,9 +281,7 @@
   }
 
   // ---------- Общий рендеринг ----------
-  function renderAll() {
-    const transactions = loadTransactions();
-
+  function renderAll(transactions = loadTransactions()) {
     if (elements.balanceValue) renderDashboard(transactions);
     if (elements.transactionsList) renderTransactionsPage(transactions);
     if (elements.analyticsCards) renderAnalytics(transactions);
@@ -804,13 +885,27 @@
     elements.categoryBreakdown = document.getElementById("category-breakdown");
 
     const refresh = () => renderAnalytics(loadTransactions());
+    const refreshFromApi = () => {
+      if (!apiAvailable()) {
+        refresh();
+        return;
+      }
+      apiRequest("/api/analytics")
+        .then((data) => {
+          const transactions = data.allTransactions || [];
+          // Используем свежие данные сервера, период применяем на клиенте
+          cacheTransactions(transactions.map(normalizeTransaction).filter(Boolean));
+          renderAnalytics(transactions);
+        })
+        .catch(() => refresh());
+    };
 
     elements.analyticsPeriod.addEventListener("change", refresh);
     elements.analyticsDateFrom.addEventListener("input", refresh);
     elements.analyticsDateTo.addEventListener("input", refresh);
 
     document.querySelectorAll('input[name="analytics-type"]').forEach((radio) => {
-      radio.addEventListener("change", refresh);
+      radio.addEventListener("change", refreshFromApi);
     });
   }
 
@@ -820,11 +915,15 @@
     initTransactionsPage();
     initAnalyticsPage();
     renderAll();
+    syncFromApi();
   });
 
   // Возврат по кнопке «Назад» из bfcache — обновляем данные
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) renderAll();
+    if (event.persisted) {
+      renderAll();
+      syncFromApi();
+    }
   });
 
   // Изменения данных в другой вкладке того же сайта
