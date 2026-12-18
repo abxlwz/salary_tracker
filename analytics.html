@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Аналитика — Финансовый трекер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>💰 Мой бюджет</h1>
+      <p class="app-subtitle">Аналитика доходов и расходов</p>
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="index.html">Главная</a>
+        <a class="nav-link" href="transactions.html">Транзакции</a>
+        <a class="nav-link active" href="analytics.html" aria-current="page">Аналитика</a>
+      </nav>
+    </header>
+
+    <!-- Настройки периода и типа анализа -->
+    <section class="form-section">
+      <div class="panel-header">
+        <h2>Аналитика</h2>
+      </div>
+      <div class="analytics-controls">
+        <div class="form-group">
+          <label class="form-label" for="analytics-period">Период</label>
+          <select id="analytics-period">
+            <option value="all">Всё время</option>
+            <option value="month">Текущий месяц</option>
+            <option value="30d">Последние 30 дней</option>
+            <option value="90d">Последние 3 месяца</option>
+            <option value="365d">Последний год</option>
+            <option value="custom">Свой период</option>
+          </select>
+        </div>
+
+        <div id="custom-dates" class="form-group hidden">
+          <span class="form-label">Свой период</span>
+          <div class="filter-row">
+            <input type="date" id="analytics-date-from" aria-label="Дата от">
+            <input type="date" id="analytics-date-to" aria-label="Дата до">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label" id="analytics-type-label">Категории</span>
+          <div class="type-switch" role="radiogroup" aria-labelledby="analytics-type-label">
+            <label class="type-option">
+              <input type="radio" name="analytics-type" value="expense" checked>
+              <span>Расходы</span>
+            </label>
+            <label class="type-option">
+              <input type="radio" name="analytics-type" value="income">
+              <span>Доходы</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p id="analytics-empty" class="analytics-empty hidden">Нет операций за выбранный период</p>
+
+    <!-- Ключевые показатели -->
+    <section class="analytics-cards" id="analytics-cards" aria-label="Ключевые показатели">
+      <div class="stat-card">
+        <div class="stat-title">Баланс за период</div>
+        <div class="stat-value" id="analytics-balance">0,00 ₽</div>
+      </div>
+      <div class="stat-card income">
+        <div class="stat-title">Доходы</div>
+        <div class="stat-value" id="analytics-income">0,00 ₽</div>
+      </div>
+      <div class="stat-card expense">
+        <div class="stat-title">Расходы</div>
+        <div class="stat-value" id="analytics-expense">0,00 ₽</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Сбережения</div>
+        <div class="stat-value" id="analytics-savings">0,00 ₽</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Норма сбережений</div>
+        <div class="stat-value" id="analytics-rate">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Операций</div>
+        <div class="stat-value" id="analytics-count">0</div>
+      </div>
+    </section>
+
+    <!-- Структура категорий -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Структура категорий</h2>
+        <span id="donut-caption" class="panel-hint">Расходы</span>
+      </div>
+      <div class="donut-layout">
+        <div id="donut-chart" class="donut" role="img" aria-label="Доли категорий">
+          <div class="donut-inner">
+            <span id="donut-total" class="donut-total">0,00 ₽</span>
+            <span class="donut-caption">за период</span>
+          </div>
+        </div>
+        <ul id="donut-legend" class="legend"></ul>
+      </div>
+    </section>
+
+    <!-- Динамика по месяцам -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Динамика за 6 месяцев</h2>
+        <span class="panel-hint">зелёный — доходы, красный — расходы</span>
+      </div>
+      <div id="monthly-chart" class="bar-chart" role="img" aria-label="Доходы и расходы по месяцам"></div>
+    </section>
+
+    <!-- Детализация по категориям -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>По категориям</h2>
+        <span class="panel-hint">сумма и доля от периода</span>
+      </div>
+      <ul id="category-breakdown" class="breakdown-list"></ul>
+    </section>
+
+    <footer class="app-footer">Данные хранятся только на этом устройстве</footer>
+  </div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

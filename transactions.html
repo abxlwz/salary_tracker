@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Транзакции — Финансовый трекер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>💰 Мой бюджет</h1>
+      <p class="app-subtitle">История операций с фильтрами</p>
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="index.html">Главная</a>
+        <a class="nav-link active" href="transactions.html" aria-current="page">Транзакции</a>
+        <a class="nav-link" href="analytics.html">Аналитика</a>
+      </nav>
+    </header>
+
+    <!-- Фильтры истории -->
+    <section class="form-section">
+      <h2>Фильтры</h2>
+      <form id="filters-form" novalidate>
+        <div class="filters-grid">
+          <div class="form-group">
+            <label class="form-label" for="filter-type">Тип</label>
+            <select id="filter-type">
+              <option value="">Все операции</option>
+              <option value="expense">Расходы</option>
+              <option value="income">Доходы</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="filter-category">Категория</label>
+            <select id="filter-category"></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="filter-search">Поиск</label>
+            <input type="text" id="filter-search" placeholder="Категория или комментарий">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="filter-sort">Сортировка</label>
+            <select id="filter-sort">
+              <option value="date-desc">Сначала новые</option>
+              <option value="date-asc">Сначала старые</option>
+              <option value="amount-desc">Сумма: по убыванию</option>
+              <option value="amount-asc">Сумма: по возрастанию</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Период</span>
+            <div class="filter-row">
+              <input type="date" id="filter-date-from" aria-label="Дата от">
+              <input type="date" id="filter-date-to" aria-label="Дата до">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Сумма</span>
+            <div class="filter-row">
+              <input type="number" id="filter-amount-min" min="0" step="0.01" placeholder="от" aria-label="Сумма от">
+              <input type="number" id="filter-amount-max" min="0" step="0.01" placeholder="до" aria-label="Сумма до">
+            </div>
+          </div>
+        </div>
+
+        <button id="reset-filters-btn" class="secondary-btn" type="button">Сбросить фильтры</button>
+        <p id="filter-summary" class="filter-summary" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- История операций -->
+    <section class="history-section">
+      <div class="history-header">
+        <h2>История операций</h2>
+        <button id="clear-all-btn" class="clear-btn" type="button">Очистить всё</button>
+      </div>
+      <ul id="transactions-list"></ul>
+      <p id="empty-state" class="hidden">Пока нет операций</p>
+    </section>
+
+    <footer class="app-footer">Данные хранятся только на этом устройстве</footer>
+  </div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

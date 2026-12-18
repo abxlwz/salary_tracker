@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Финансовый трекер — Главная</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>💰 Мой бюджет</h1>
+      <p class="app-subtitle">Личный финансовый трекер</p>
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link active" href="index.html" aria-current="page">Главная</a>
+        <a class="nav-link" href="transactions.html">Транзакции</a>
+        <a class="nav-link" href="analytics.html">Аналитика</a>
+      </nav>
+    </header>
+
+    <!-- Дашборд: баланс, доходы, расходы -->
+    <section class="dashboard" aria-label="Сводка по бюджету">
+      <div class="stat-card balance">
+        <div class="stat-title">Баланс</div>
+        <div class="stat-value" id="balance-value">0,00 ₽</div>
+      </div>
+      <div class="stat-card income">
+        <div class="stat-title">Всего доходов</div>
+        <div class="stat-value" id="income-value">0,00 ₽</div>
+      </div>
+      <div class="stat-card expense">
+        <div class="stat-title">Всего расходов</div>
+        <div class="stat-value" id="expense-value">0,00 ₽</div>
+      </div>
+    </section>
+
+    <!-- Форма добавления операции -->
+    <section class="form-section">
+      <h2>Добавить операцию</h2>
+      <form id="transaction-form" novalidate>
+        <div class="form-group">
+          <span class="form-label" id="type-label">Тип операции</span>
+          <div class="type-switch" role="radiogroup" aria-labelledby="type-label">
+            <label class="type-option">
+              <input type="radio" name="type" value="expense" checked>
+              <span>Расход</span>
+            </label>
+            <label class="type-option">
+              <input type="radio" name="type" value="income">
+              <span>Доход</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="category-select">Категория</label>
+          <select id="category-select" required></select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="amount-input">Сумма</label>
+          <input type="number" id="amount-input" min="0.01" step="0.01" placeholder="0,00" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="date-input">Дата</label>
+          <input type="date" id="date-input" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="note-input">Комментарий</label>
+          <input type="text" id="note-input" maxlength="100" placeholder="Необязательно">
+        </div>
+
+        <p id="form-error" class="form-error hidden" role="alert"></p>
+        <button class="submit-btn" type="submit">Добавить</button>
+        <p id="form-success" class="form-success hidden">
+          Операция добавлена. <a href="transactions.html">Посмотреть в истории →</a>
+        </p>
+      </form>
+    </section>
+
+    <footer class="app-footer">Данные хранятся только на этом устройстве</footer>
+  </div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
