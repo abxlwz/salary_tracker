@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Вход — Финансовый трекер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app auth-app">
+    <header class="header auth-header">
+      <h1>💰 Мой бюджет</h1>
+      <p class="app-subtitle">Войдите, чтобы увидеть свои финансы</p>
+    </header>
+
+    <section class="auth-card">
+      <div class="auth-tabs" role="tablist" aria-label="Авторизация">
+        <button id="login-tab" class="auth-tab active" type="button" role="tab" aria-selected="true">Вход</button>
+        <button id="register-tab" class="auth-tab" type="button" role="tab" aria-selected="false">Регистрация</button>
+      </div>
+
+      <!-- Вход -->
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="login-email">Email</label>
+          <input type="email" id="login-email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">Пароль</label>
+          <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••" required>
+        </div>
+        <button class="submit-btn" type="submit">Войти</button>
+      </form>
+
+      <!-- Регистрация -->
+      <form id="register-form" class="auth-form hidden" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="register-email">Email</label>
+          <input type="email" id="register-email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="register-password">Пароль</label>
+          <input type="password" id="register-password" autocomplete="new-password" placeholder="Минимум 6 символов" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="register-confirm">Повторите пароль</label>
+          <input type="password" id="register-confirm" autocomplete="new-password" placeholder="••••••" required>
+        </div>
+        <button class="submit-btn" type="submit">Создать аккаунт</button>
+      </form>
+
+      <p id="auth-error" class="form-error hidden" role="alert"></p>
+      <p class="auth-hint">Ваши операции доступны только вам. Данные хранятся в облачной базе.</p>
+    </section>
+
+    <footer class="app-footer">
+      <a href="index.html">← Вернуться в трекер</a> ·
+      <a href="https://github.com/abxlwz/salary_tracker" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </footer>
+  </div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

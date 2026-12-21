@@ -758,6 +758,107 @@ h2 {
 }
 
 /* ============================================================
+   Авторизация: панель пользователя и страница входа
+   ============================================================ */
+.user-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: rgba(23, 34, 53, 0.7);
+}
+
+.user-email {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout-btn {
+  flex: none;
+  padding: 7px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.logout-btn:hover {
+  border-color: var(--color-expense);
+  background: rgba(251, 113, 133, 0.1);
+}
+
+.auth-app {
+  max-width: 460px;
+  padding-top: 40px;
+}
+
+.auth-header {
+  text-align: center;
+}
+
+.auth-card {
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, var(--color-surface-2), var(--color-surface));
+  box-shadow: var(--shadow);
+  animation: slideIn 0.35s ease both;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.auth-tab {
+  padding: 11px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-input);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.auth-tab.active {
+  border-color: transparent;
+  background: linear-gradient(135deg, rgba(91, 140, 255, 0.95), rgba(56, 189, 248, 0.85));
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.2);
+}
+
+.auth-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.auth-hint {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* ============================================================
    Анимации
    ============================================================ */
 @keyframes slideIn {

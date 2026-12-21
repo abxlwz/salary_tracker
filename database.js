@@ -1,13 +1,12 @@
 /* ============================================================
    Слой базы данных: локальный SQLite или удалённый Turso (libSQL).
-
-   Локальный режим используется по умолчанию.
-   Если задан TURSO_DATABASE_URL (или LIBSQL_URL), подключаемся к Turso.
+   Поддерживает пользователей, сессии и изоляцию операций по user_id.
    ============================================================ */
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 // Подгружаем .env до чтения переменных окружения
 const envPath = path.join(__dirname, ".env");
@@ -24,10 +23,16 @@ const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKE
 
 const MODE = TURSO_URL ? "turso" : "local";
 const DB_TARGET = TURSO_URL || DB_PATH;
-const SCHEMA_SQL = fs.readFileSync(
+const TRANSACTION_SCHEMA_SQL = fs.readFileSync(
   path.join(__dirname, "migrations", "001_create_transactions.sql"),
   "utf8"
 );
+const AUTH_SCHEMA_SQL = fs.readFileSync(
+  path.join(__dirname, "migrations", "002_auth.sql"),
+  "utf8"
+);
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ---------- Адаптеры: единый асинхронный API для SQLite и libSQL ----------
 function createLocalAdapter() {
@@ -89,12 +94,21 @@ function createTursoAdapter() {
 
 const db = MODE === "turso" ? createTursoAdapter() : createLocalAdapter();
 
-// Схема применяется и локально, и в Turso; CREATE IF NOT EXISTS делает это безопасным.
-// Небольшой ретрай помогает при одновременном старте нескольких serverless-инстансов.
+async function ensureUserIdColumn() {
+  const columns = await db.prepare("PRAGMA table_info(transactions)").all();
+  if (!columns.some((column) => column.name === "user_id")) {
+    await db.exec("ALTER TABLE transactions ADD COLUMN user_id INTEGER");
+  }
+  await db.exec("CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id, date DESC, id DESC)");
+}
+
+// Схема применяется и локально, и в Turso; ретрай помогает при параллельном старте инстансов
 const ready = (async () => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await db.exec(SCHEMA_SQL);
+      await db.exec(TRANSACTION_SCHEMA_SQL);
+      await db.exec(AUTH_SCHEMA_SQL);
+      await ensureUserIdColumn();
       return;
     } catch (error) {
       if (attempt === 2) throw error;
@@ -111,6 +125,14 @@ class ValidationError extends Error {
   }
 }
 
+class UnauthorizedError extends Error {
+  constructor(message = "Требуется авторизация") {
+    super(message);
+    this.name = "UnauthorizedError";
+    this.status = 401;
+  }
+}
+
 const ALLOWED_TYPES = new Set(["income", "expense"]);
 const SORT_MAP = {
   "date-desc": "date DESC, id DESC",
@@ -119,9 +141,135 @@ const SORT_MAP = {
   "amount-asc": "amount ASC, date DESC"
 };
 
-async function generateId() {
+// ---------- Пароли и сессии ----------
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, expectedHex] = String(stored || "").split(":");
+  if (!salt || !expectedHex) return false;
+
+  const actual = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
+function hashToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
+function normalizeEmail(value) {
+  const email = String(value || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ValidationError("Некорректный email");
+  }
+  return email;
+}
+
+function validatePassword(value) {
+  const password = String(value ?? "");
+  if (password.length < 6 || password.length > 128) {
+    throw new ValidationError("Пароль должен быть от 6 до 128 символов");
+  }
+  return password;
+}
+
+async function generateUserId() {
   let id = Date.now();
-  // Защита от коллизий при добавлении в одну миллисекунду
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const existing = await db.prepare("SELECT 1 FROM users WHERE id = ?").get(id);
+    if (!existing) return id;
+    id += 1;
+  }
+  throw new Error("Не удалось сгенерировать уникальный id пользователя");
+}
+
+// ---------- Пользователи ----------
+async function getUserByEmail(email) {
+  await ready;
+  return db.prepare("SELECT id, email, password_hash FROM users WHERE email = ?").get(email);
+}
+
+async function getUserById(id) {
+  await ready;
+  return db.prepare("SELECT id, email FROM users WHERE id = ?").get(id);
+}
+
+async function createUser(emailInput, passwordInput) {
+  await ready;
+  const email = normalizeEmail(emailInput);
+  const password = validatePassword(passwordInput);
+
+  if (await getUserByEmail(email)) {
+    throw new ValidationError("Пользователь с таким email уже существует");
+  }
+
+  const id = await generateUserId();
+  await db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)")
+    .run(id, email, hashPassword(password));
+
+  // Исторические операции, созданные до авторизации, достаются первому пользователю
+  const first = await db.prepare("SELECT MIN(id) AS id FROM users").get();
+  if (Number(first.id) === id) {
+    await db.prepare("UPDATE transactions SET user_id = ? WHERE user_id IS NULL").run(id);
+  }
+
+  return { id, email };
+}
+
+async function verifyUserCredentials(emailInput, passwordInput) {
+  await ready;
+  const email = normalizeEmail(emailInput);
+  const password = String(passwordInput ?? "");
+  const user = await getUserByEmail(email);
+  if (!user || !verifyPassword(password, user.password_hash)) return null;
+  return { id: Number(user.id), email: user.email };
+}
+
+// ---------- Сессии ----------
+async function createSession(userId) {
+  await ready;
+  const token = crypto.randomBytes(32).toString("hex");
+  await db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
+  await db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
+    .run(hashToken(token), userId, Date.now() + SESSION_TTL_MS);
+  return token;
+}
+
+async function getSessionUser(token) {
+  await ready;
+  if (!token) return null;
+
+  const tokenHash = hashToken(token);
+  const row = await db.prepare(`
+    SELECT u.id, u.email, s.expires_at
+    FROM sessions s
+    JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ?
+  `).get(tokenHash);
+
+  if (!row) return null;
+
+  if (Number(row.expires_at) < Date.now()) {
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    return null;
+  }
+
+  return { id: Number(row.id), email: row.email };
+}
+
+async function deleteSession(token) {
+  await ready;
+  if (!token) return;
+  await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
+}
+
+// ---------- Операции ----------
+async function generateOperationId() {
+  let id = Date.now();
   for (let attempt = 0; attempt < 1000; attempt += 1) {
     const existing = await db.prepare("SELECT 1 FROM transactions WHERE id = ?").get(id);
     if (!existing) return id;
@@ -130,7 +278,6 @@ async function generateId() {
   throw new Error("Не удалось сгенерировать уникальный id операции");
 }
 
-// Проверка и нормализация одной операции
 async function normalizeTransaction(input) {
   if (!input || typeof input !== "object") {
     throw new ValidationError("Ожидается объект операции");
@@ -160,16 +307,15 @@ async function normalizeTransaction(input) {
 
   let id = Number(input.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
-    id = await generateId();
+    id = await generateOperationId();
   }
 
   return { id, type, category, amount, date, note };
 }
 
-// Общая часть WHERE для фильтров
-function buildWhere(filters = {}) {
-  const clauses = [];
-  const params = [];
+function buildWhere(userId, filters = {}) {
+  const clauses = ["user_id = ?"];
+  const params = [userId];
 
   if (filters.type) {
     clauses.push("type = ?");
@@ -201,23 +347,21 @@ function buildWhere(filters = {}) {
     params.push(like, like);
   }
 
-  return {
-    sql: clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "",
-    params
-  };
+  return { sql: ` WHERE ${clauses.join(" AND ")}`, params };
 }
 
-async function listTransactions(filters = {}) {
+async function listTransactions(userId, filters = {}) {
   await ready;
-  const { sql, params } = buildWhere(filters);
+  const { sql, params } = buildWhere(userId, filters);
   const order = SORT_MAP[filters.sort] || SORT_MAP["date-desc"];
   return db.prepare(`SELECT id, type, category, amount, date, note FROM transactions${sql} ORDER BY ${order}`)
     .all(...params);
 }
 
-async function getTransaction(id) {
+async function getTransaction(userId, id) {
   await ready;
-  return db.prepare("SELECT id, type, category, amount, date, note FROM transactions WHERE id = ?").get(id);
+  return db.prepare(`SELECT id, type, category, amount, date, note FROM transactions WHERE user_id = ? AND id = ?`)
+    .get(userId, id);
 }
 
 function isDuplicateError(error) {
@@ -225,51 +369,51 @@ function isDuplicateError(error) {
   return message.includes("unique") || message.includes("primary key") || message.includes("constraint failed");
 }
 
-async function createTransaction(input) {
+async function createTransaction(userId, input) {
   await ready;
   const data = await normalizeTransaction(input);
 
   let id = data.id;
-  // Не перезаписываем существующую запись и устойчивы к гонке INSERT
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    if (await getTransaction(id)) {
-      id = await generateId();
+    if (await getTransaction(userId, id)) {
+      id = await generateOperationId();
     }
 
     try {
       await db.prepare(`
-        INSERT INTO transactions (id, type, category, amount, date, note)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, data.type, data.category, data.amount, data.date, data.note);
-      return getTransaction(id);
+        INSERT INTO transactions (id, user_id, type, category, amount, date, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, userId, data.type, data.category, data.amount, data.date, data.note);
+      return getTransaction(userId, id);
     } catch (error) {
       if (!isDuplicateError(error) || attempt === 4) throw error;
-      id = await generateId();
+      id = await generateOperationId();
     }
   }
 
   throw new Error("Не удалось создать операцию");
 }
 
-async function deleteTransaction(id) {
+async function deleteTransaction(userId, id) {
   await ready;
   const numericId = Number(id);
   if (!Number.isSafeInteger(numericId) || numericId <= 0) {
     throw new ValidationError("Некорректный id операции");
   }
-  const result = await db.prepare("DELETE FROM transactions WHERE id = ?").run(numericId);
+  const result = await db.prepare("DELETE FROM transactions WHERE user_id = ? AND id = ?")
+    .run(userId, numericId);
   return result.changes > 0;
 }
 
-async function clearTransactions() {
+async function clearTransactions(userId) {
   await ready;
-  const result = await db.prepare("DELETE FROM transactions").run();
+  const result = await db.prepare("DELETE FROM transactions WHERE user_id = ?").run(userId);
   return result.changes;
 }
 
-async function getStats(filters = {}) {
+async function getStats(userId, filters = {}) {
   await ready;
-  const { sql, params } = buildWhere(filters);
+  const { sql, params } = buildWhere(userId, filters);
   const row = await db.prepare(`
     SELECT
       ROUND(SUM(CASE WHEN type = 'income'  THEN amount ELSE 0 END), 2) AS totalIncome,
@@ -289,9 +433,9 @@ async function getStats(filters = {}) {
   };
 }
 
-async function getAnalytics(filters = {}) {
+async function getAnalytics(userId, filters = {}) {
   await ready;
-  const { sql, params } = buildWhere(filters);
+  const { sql, params } = buildWhere(userId, filters);
 
   const byCategoryRows = await db.prepare(`
     SELECT type, category, ROUND(SUM(amount), 2) AS amount
@@ -316,7 +460,7 @@ async function getAnalytics(filters = {}) {
   `).all(...params);
 
   return {
-    stats: await getStats(filters),
+    stats: await getStats(userId, filters),
     byCategory,
     monthly: monthly.map((row) => ({
       month: row.month,
@@ -337,6 +481,12 @@ module.exports = {
   DB_TARGET,
   ready,
   ValidationError,
+  UnauthorizedError,
+  createUser,
+  verifyUserCredentials,
+  getSessionUser,
+  createSession,
+  deleteSession,
   listTransactions,
   getTransaction,
   createTransaction,

@@ -16,21 +16,25 @@
         <a class="nav-link" href="transactions.html">Транзакции</a>
         <a class="nav-link" href="analytics.html">Аналитика</a>
       </nav>
+      <div id="user-bar" class="user-bar hidden">
+        <span id="user-email" class="user-email"></span>
+        <button id="logout-btn" class="logout-btn" type="button">Выйти</button>
+      </div>
     </header>
 
     <!-- Дашборд: баланс, доходы, расходы -->
     <section class="dashboard" aria-label="Сводка по бюджету">
       <div class="stat-card balance">
         <div class="stat-title">Баланс</div>
-        <div class="stat-value" id="balance-value">0,00 ₽</div>
+        <div class="stat-value" id="balance-value">0,00 сум</div>
       </div>
       <div class="stat-card income">
         <div class="stat-title">Всего доходов</div>
-        <div class="stat-value" id="income-value">0,00 ₽</div>
+        <div class="stat-value" id="income-value">0,00 сум</div>
       </div>
       <div class="stat-card expense">
         <div class="stat-title">Всего расходов</div>
-        <div class="stat-value" id="expense-value">0,00 ₽</div>
+        <div class="stat-value" id="expense-value">0,00 сум</div>
       </div>
     </section>
 
@@ -58,7 +62,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="amount-input">Сумма</label>
+          <label class="form-label" for="amount-input">Сумма (сум)</label>
           <input type="number" id="amount-input" min="0.01" step="0.01" placeholder="0,00" required>
         </div>
 

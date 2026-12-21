@@ -16,6 +16,10 @@
         <a class="nav-link" href="transactions.html">Транзакции</a>
         <a class="nav-link active" href="analytics.html" aria-current="page">Аналитика</a>
       </nav>
+      <div id="user-bar" class="user-bar hidden">
+        <span id="user-email" class="user-email"></span>
+        <button id="logout-btn" class="logout-btn" type="button">Выйти</button>
+      </div>
     </header>
 
     <!-- Настройки периода и типа анализа -->
@@ -66,19 +70,19 @@
     <section class="analytics-cards" id="analytics-cards" aria-label="Ключевые показатели">
       <div class="stat-card">
         <div class="stat-title">Баланс за период</div>
-        <div class="stat-value" id="analytics-balance">0,00 ₽</div>
+        <div class="stat-value" id="analytics-balance">0,00 сум</div>
       </div>
       <div class="stat-card income">
         <div class="stat-title">Доходы</div>
-        <div class="stat-value" id="analytics-income">0,00 ₽</div>
+        <div class="stat-value" id="analytics-income">0,00 сум</div>
       </div>
       <div class="stat-card expense">
         <div class="stat-title">Расходы</div>
-        <div class="stat-value" id="analytics-expense">0,00 ₽</div>
+        <div class="stat-value" id="analytics-expense">0,00 сум</div>
       </div>
       <div class="stat-card">
         <div class="stat-title">Сбережения</div>
-        <div class="stat-value" id="analytics-savings">0,00 ₽</div>
+        <div class="stat-value" id="analytics-savings">0,00 сум</div>
       </div>
       <div class="stat-card">
         <div class="stat-title">Норма сбережений</div>
@@ -99,7 +103,7 @@
       <div class="donut-layout">
         <div id="donut-chart" class="donut" role="img" aria-label="Доли категорий">
           <div class="donut-inner">
-            <span id="donut-total" class="donut-total">0,00 ₽</span>
+            <span id="donut-total" class="donut-total">0,00 сум</span>
             <span class="donut-caption">за период</span>
           </div>
         </div>

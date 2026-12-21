@@ -7,6 +7,9 @@
 
   // ---------- Константы ----------
   const STORAGE_KEY = "finance_transactions";
+  const USER_KEY = "finance_user_id";
+  const LOGIN_PAGE = "login.html";
+  const CURRENCY = "сум"; // Узбекские сумы
 
   const EXPENSE_CATEGORIES = [
     { name: "Аренда", emoji: "🏠" },
@@ -44,6 +47,8 @@
   let storageWarningShown = false;
   let successTimer = null;
   let pendingRequest = null;
+  let currentUser = null;
+  let authReady = false;
 
   const round2 = (value) => Math.round(value * 100) / 100;
   const getCategories = (type) => (type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES);
@@ -123,14 +128,198 @@
     }
   }
 
+  function isLoginPage() {
+    return document.getElementById("login-form") !== null;
+  }
+
+  function getNextPage() {
+    const params = new URLSearchParams(window.location.search);
+    const next = params.get("next") || "index.html";
+    const allowed = ["index.html", "transactions.html", "analytics.html"];
+    return allowed.includes(next) ? next : "index.html";
+  }
+
+  function redirectToLogin() {
+    if (isLoginPage()) return;
+    const current = window.location.pathname.split("/").pop() || "index.html";
+    const next = encodeURIComponent(current || "index.html");
+    window.location.replace(`${LOGIN_PAGE}?next=${next}`);
+  }
+
+  // При смене пользователя локальный кэш очищается — чужие данные не должны оставаться на экране
+  function rememberUser(user) {
+    try {
+      const previous = localStorage.getItem(USER_KEY);
+      if (previous !== String(user.id)) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(USER_KEY, String(user.id));
+      }
+    } catch (error) {
+      warnStorageUnavailable();
+    }
+  }
+
+  function forgetUser() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(USER_KEY);
+    } catch (error) {
+      warnStorageUnavailable();
+    }
+  }
+
   async function apiRequest(url, options = {}) {
     const response = await fetch(url, {
       ...options,
+      credentials: "same-origin",
       headers: options.body ? { "Content-Type": "application/json" } : {}
     });
     const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401 && !url.startsWith("/api/auth/")) {
+      redirectToLogin();
+      throw new Error("Требуется авторизация");
+    }
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
     return data;
+  }
+
+  // ---------- Авторизация ----------
+  function updateUserBar() {
+    if (elements.userEmail && currentUser) {
+      elements.userEmail.textContent = currentUser.email;
+      elements.userBar?.classList.remove("hidden");
+    }
+  }
+
+  async function checkAuth() {
+    try {
+      const data = await apiRequest("/api/auth/me");
+      currentUser = data.user || null;
+      if (!currentUser) {
+        redirectToLogin();
+        return false;
+      }
+      rememberUser(currentUser);
+      updateUserBar();
+      authReady = true;
+      return true;
+    } catch (error) {
+      console.warn("Не удалось проверить авторизацию:", error.message);
+      redirectToLogin();
+      return false;
+    }
+  }
+
+  function initUserBar() {
+    elements.userBar = document.getElementById("user-bar");
+    elements.userEmail = document.getElementById("user-email");
+    elements.logoutBtn = document.getElementById("logout-btn");
+
+    elements.logoutBtn?.addEventListener("click", async () => {
+      if (apiAvailable()) {
+        try {
+          await apiRequest("/api/auth/logout", { method: "POST" });
+        } catch (error) {
+          console.warn("Не удалось выйти на сервере:", error.message);
+        }
+      }
+      forgetUser();
+      currentUser = null;
+      authReady = false;
+      window.location.replace(LOGIN_PAGE);
+    });
+  }
+
+  function showAuthError(message) {
+    if (!elements.authError) return;
+    elements.authError.textContent = message;
+    elements.authError.classList.remove("hidden");
+  }
+
+  function clearAuthError() {
+    if (!elements.authError) return;
+    elements.authError.textContent = "";
+    elements.authError.classList.add("hidden");
+  }
+
+  async function submitAuth(url, body) {
+    if (!apiAvailable()) {
+      showAuthError("Авторизация доступна только на сайте");
+      return;
+    }
+
+    try {
+      const data = await apiRequest(url, {
+        method: "POST",
+        body: JSON.stringify(body)
+      });
+      rememberUser(data.user);
+      window.location.replace(getNextPage());
+    } catch (error) {
+      showAuthError(error.message);
+    }
+  }
+
+  function initLoginPage() {
+    const loginForm = document.getElementById("login-form");
+    if (!loginForm) return false;
+
+    elements.loginForm = loginForm;
+    elements.registerForm = document.getElementById("register-form");
+    elements.loginTab = document.getElementById("login-tab");
+    elements.registerTab = document.getElementById("register-tab");
+    elements.authError = document.getElementById("auth-error");
+
+    const showPanel = (mode) => {
+      const isLogin = mode === "login";
+      elements.loginForm.classList.toggle("hidden", !isLogin);
+      elements.registerForm.classList.toggle("hidden", isLogin);
+      elements.loginTab.classList.toggle("active", isLogin);
+      elements.registerTab.classList.toggle("active", !isLogin);
+      elements.loginTab.setAttribute("aria-selected", String(isLogin));
+      elements.registerTab.setAttribute("aria-selected", String(!isLogin));
+      clearAuthError();
+    };
+
+    elements.loginTab.addEventListener("click", () => showPanel("login"));
+    elements.registerTab.addEventListener("click", () => showPanel("register"));
+
+    elements.loginForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearAuthError();
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+      if (!email || !password) {
+        showAuthError("Введите email и пароль");
+        return;
+      }
+      submitAuth("/api/auth/login", { email, password });
+    });
+
+    elements.registerForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearAuthError();
+      const email = document.getElementById("register-email").value.trim();
+      const password = document.getElementById("register-password").value;
+      const confirmation = document.getElementById("register-confirm").value;
+
+      if (!email || !password) {
+        showAuthError("Введите email и пароль");
+        return;
+      }
+      if (password.length < 6) {
+        showAuthError("Пароль должен быть не короче 6 символов");
+        return;
+      }
+      if (password !== confirmation) {
+        showAuthError("Пароли не совпадают");
+        return;
+      }
+      submitAuth("/api/auth/register", { email, password });
+    });
+
+    return true;
   }
 
   // Загружаем операции из SQLite и обновляем локальный кэш/экран
@@ -244,13 +433,13 @@
   }
 
   // ---------- Форматирование ----------
-  // 1500.5 → "1 500,50 ₽" (разделитель тысяч — неразрывный пробел)
+  // 1500.5 → "1 500,50 сум" (разделитель тысяч — неразрывный пробел)
   function formatCurrency(amount) {
     const value = Number.isFinite(amount) ? amount : 0;
     const sign = value < 0 ? "-" : "";
     const [whole, fraction = "00"] = Math.abs(value).toFixed(2).split(".");
     const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
-    return `${sign}${grouped},${fraction} ₽`;
+    return `${sign}${grouped},${fraction} ${CURRENCY}`;
   }
 
   function formatAmount(amount, type) {
@@ -910,24 +1099,39 @@
   }
 
   // ---------- Инициализация и синхронизация между страницами ----------
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
+    initUserBar();
+
+    // Страница входа/регистрации работает независимо от данных
+    if (initLoginPage()) return;
+
     initHomePage();
     initTransactionsPage();
     initAnalyticsPage();
+
+    // file:// — офлайн-режим без авторизации, данные только в этом браузере
+    if (!apiAvailable()) {
+      renderAll();
+      return;
+    }
+
+    const authenticated = await checkAuth();
+    if (!authenticated) return;
+
     renderAll();
     syncFromApi();
   });
 
   // Возврат по кнопке «Назад» из bfcache — обновляем данные
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) {
-      renderAll();
-      syncFromApi();
-    }
+    if (!event.persisted || isLoginPage()) return;
+    renderAll();
+    if (apiAvailable() && authReady) syncFromApi();
   });
 
   // Изменения данных в другой вкладке того же сайта
   window.addEventListener("storage", (event) => {
+    if (isLoginPage()) return;
     if (event.key === STORAGE_KEY || event.key === null) renderAll();
   });
 })();

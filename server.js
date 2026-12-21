@@ -17,6 +17,7 @@ const STATIC_FILES = new Set([
   "index.html",
   "transactions.html",
   "analytics.html",
+  "login.html",
   "style.css",
   "script.js"
 ]);
