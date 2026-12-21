@@ -1,5 +1,7 @@
 # Salary Tracker
 
+[🚀 Открыть приложение на Vercel](https://salary-tracker-pearl.vercel.app)
+
 Личный финансовый трекер: три страницы (главная, транзакции, аналитика) + backend на Node.js.
 В качестве хранилища используется локальный SQLite или удалённая база Turso (libSQL).
 

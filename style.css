@@ -747,6 +747,16 @@ h2 {
   color: #64748b;
 }
 
+.app-footer a {
+  color: var(--color-balance);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-footer a:hover {
+  text-decoration: underline;
+}
+
 /* ============================================================
    Анимации
    ============================================================ */
