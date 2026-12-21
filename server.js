@@ -132,31 +132,33 @@ async function handleApi(req, res, url) {
 
   if (pathname === "/api/transactions" && method === "GET") {
     const filters = parseFilters(url.searchParams);
-    sendJson(res, 200, {
-      transactions: db.listTransactions(filters),
-      stats: db.getStats(filters)
-    });
+    const [transactions, stats] = await Promise.all([
+      db.listTransactions(filters),
+      db.getStats(filters)
+    ]);
+    sendJson(res, 200, { transactions, stats });
     return;
   }
 
   if (pathname === "/api/transactions" && method === "POST") {
     const body = await readBody(req);
-    sendJson(res, 201, { transaction: db.createTransaction(body) });
+    sendJson(res, 201, { transaction: await db.createTransaction(body) });
     return;
   }
 
   if (pathname === "/api/analytics" && method === "GET") {
     const filters = parseFilters(url.searchParams);
-    sendJson(res, 200, {
-      ...db.getAnalytics(filters),
-      allTransactions: db.listTransactions()
-    });
+    const [analytics, allTransactions] = await Promise.all([
+      db.getAnalytics(filters),
+      db.listTransactions()
+    ]);
+    sendJson(res, 200, { ...analytics, allTransactions });
     return;
   }
 
   if (pathname.startsWith("/api/transactions/") && method === "DELETE") {
     const id = pathname.slice("/api/transactions/".length);
-    const deleted = db.deleteTransaction(id);
+    const deleted = await db.deleteTransaction(id);
     if (!deleted) {
       sendJson(res, 404, { error: "Операция не найдена" });
       return;
@@ -166,7 +168,7 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/transactions" && method === "DELETE") {
-    const deleted = db.clearTransactions();
+    const deleted = await db.clearTransactions();
     sendJson(res, 200, { ok: true, deleted });
     return;
   }
@@ -197,14 +199,24 @@ const server = http.createServer(async (req, res) => {
   serveStatic(req, res, url.pathname);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Финансовый трекер: http://localhost:${PORT}`);
-  console.log(`База данных SQLite: ${db.DB_PATH}`);
+db.ready.then(() => {
+  server.listen(PORT, HOST, () => {
+    console.log(`Финансовый трекер: http://localhost:${PORT}`);
+    console.log(`Режим базы данных: ${db.MODE === "turso" ? "Turso (libSQL)" : "локальный SQLite"}`);
+    console.log(`Цель: ${db.DB_TARGET}`);
+  });
+}).catch((error) => {
+  console.error("Не удалось подготовить базу данных:", error);
+  process.exit(1);
 });
 
-function shutdown() {
-  server.close(() => {
-    db.close();
+async function shutdown() {
+  server.close(async () => {
+    try {
+      await db.close();
+    } catch (error) {
+      console.error("Ошибка при закрытии базы данных:", error);
+    }
     process.exit(0);
   });
 }

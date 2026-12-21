@@ -1,16 +1,57 @@
 # Salary Tracker
 
-Личный финансовый трекер: три страницы (главная, транзакции, аналитика) + backend на Node.js с базой данных SQLite.
+Личный финансовый трекер: три страницы (главная, транзакции, аналитика) + backend на Node.js.
+В качестве хранилища используется локальный SQLite или удалённая база Turso (libSQL).
 
 ## Запуск
 
-Требуется Node.js версии 22.5 или новее (используется встроенный модуль `node:sqlite`, внешние пакеты не нужны).
+Требуется Node.js версии 22.5 или новее.
 
 ```bash
+npm install
 npm start
 ```
 
 Откройте http://localhost:3000 . Порт можно изменить переменной окружения `PORT`.
+
+Без дополнительных настроек приложение работает с локальной базой `data/finance.db`
+(путь переопределяется через `DB_PATH`). Переменные окружения читаются из `.env`,
+если файл существует; шаблон — `.env.example`.
+
+## Turso
+
+1. Создайте базу и получите учётные данные:
+
+   ```bash
+   turso db create salary-tracker
+   turso db show salary-tracker --url
+   turso db tokens create salary-tracker
+   ```
+
+2. Скопируйте `.env.example` в `.env` и заполните:
+
+   ```env
+   TURSO_DATABASE_URL=libsql://ваша-база-ваша-организация.turso.io
+   TURSO_AUTH_TOKEN=ваш_токен
+   ```
+
+3. Примените схему (при желании — сервер делает это автоматически при старте):
+
+   ```bash
+   npm run db:init
+   ```
+
+4. Запустите приложение:
+
+   ```bash
+   npm start
+   ```
+
+Если `TURSO_DATABASE_URL` задан, все запросы идут в Turso. Если переменная пуста —
+используется локальный SQLite. Файл `.env` не коммитится (см. `.gitignore`).
+
+Схема лежит в `migrations/001_create_transactions.sql` и идемпотентна
+(`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`).
 
 ## API
 
@@ -36,5 +77,3 @@ npm start
   "note": "Покупка на неделю"
 }
 ```
-
-База данных создаётся автоматически по пути `data/finance.db` (переопределяется через `DB_PATH`).
