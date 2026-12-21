@@ -53,6 +53,32 @@ npm start
 Схема лежит в `migrations/001_create_transactions.sql` и идемпотентна
 (`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`).
 
+## Публикация на Vercel
+
+Проект готов к деплою как статический сайт + serverless API:
+
+- статические страницы (`index.html`, `transactions.html`, `analytics.html`, `style.css`, `script.js`) Vercel отдаёт напрямую;
+- все запросы `/api/*` перенаправляются в `api/index.js` через `vercel.json`;
+- `server.js` остаётся только для локальной разработки (`npm start`).
+
+Шаги:
+
+1. Импортируйте репозиторий GitHub в Vercel.
+2. Framework Preset выберите **Other**, Build Command и Output Directory оставьте пустыми.
+3. В **Environment Variables** добавьте те же значения, что и в `.env`:
+   - `TURSO_DATABASE_URL`
+   - `TURSO_AUTH_TOKEN`
+4. Нажмите **Deploy**.
+
+`PORT` на Vercel задавать не нужно. Схема базы применяется автоматически при первом запросе к API;
+при желании её можно применить заранее через `npm run db:init` локально.
+
+Для проверки перед деплоем можно запустить Vercel локально:
+
+```bash
+npx vercel dev
+```
+
 ## API
 
 | Метод | Маршрут | Описание |

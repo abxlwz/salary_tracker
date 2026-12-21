@@ -15,7 +15,6 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
   process.loadEnvFile(envPath);
 }
 
-const { DatabaseSync } = require("node:sqlite");
 const { createClient } = require("@libsql/client");
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -32,6 +31,8 @@ const SCHEMA_SQL = fs.readFileSync(
 
 // ---------- Адаптеры: единый асинхронный API для SQLite и libSQL ----------
 function createLocalAdapter() {
+  // node:sqlite требуется только для локального режима (Node.js >= 22.5)
+  const { DatabaseSync } = require("node:sqlite");
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const native = new DatabaseSync(DB_PATH);
   native.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
@@ -88,8 +89,19 @@ function createTursoAdapter() {
 
 const db = MODE === "turso" ? createTursoAdapter() : createLocalAdapter();
 
-// Схема применяется и локально, и в Turso; CREATE IF NOT EXISTS делает это безопасным
-const ready = db.exec(SCHEMA_SQL);
+// Схема применяется и локально, и в Turso; CREATE IF NOT EXISTS делает это безопасным.
+// Небольшой ретрай помогает при одновременном старте нескольких serverless-инстансов.
+const ready = (async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await db.exec(SCHEMA_SQL);
+      return;
+    } catch (error) {
+      if (attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
+})();
 
 class ValidationError extends Error {
   constructor(message) {
